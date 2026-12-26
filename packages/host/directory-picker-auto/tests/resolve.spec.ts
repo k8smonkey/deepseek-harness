@@ -12,6 +12,7 @@ const attended: DirectoryPickerHostFacts = {
   allowsRemoteAuthorities: false,
   platform: 'darwin',
   ssh: false,
+  wsl: false,
   env: {},
   linuxChooser: false,
 }
@@ -35,6 +36,12 @@ describe('resolveDirectoryPickerBackend', () => {
 
   it('resolves browse under an SSH launch', () => {
     expect(resolveDirectoryPickerBackend({ ...attended, ssh: true })).toBe('browse')
+  })
+
+  it('resolves browse under WSL even with a display session and a chooser binary', () => {
+    const linux: DirectoryPickerHostFacts = { ...attended, platform: 'linux', linuxChooser: true, env: { DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' } }
+    expect(resolveDirectoryPickerBackend({ ...linux, wsl: true })).toBe('browse')
+    expect(resolveDirectoryPickerBackend({ ...linux, wsl: false })).toBe('native')
   })
 
   it('requires a display session and a chooser binary on linux', () => {
