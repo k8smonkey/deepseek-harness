@@ -6,6 +6,33 @@ import type { RowToastActions, WorkspaceViewStoreHandle } from '../contract/slot
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../contract/toast.ts'
 import { ArchiveToastEntry, ToastEntry, WorkspaceToast } from './Toast.tsx'
 
+/** Best-effort copy of `text` to the clipboard: the async API first, a hidden
+ * textarea fallback when it is unavailable or rejects (insecure context).
+ * Never throws — the owning Toast stays visible either way. */
+function copyText(text: string): void {
+  if (navigator.clipboard !== undefined && typeof navigator.clipboard.writeText === 'function') {
+    void navigator.clipboard.writeText(text).catch(() => { copyTextViaSelection(text) })
+    return
+  }
+  copyTextViaSelection(text)
+}
+
+function copyTextViaSelection(text: string): void {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.append(area)
+  try {
+    area.select()
+    document.execCommand('copy')
+  } catch {
+    // Best effort only; the Toast stays up so the message can be read.
+  } finally {
+    area.remove()
+  }
+}
+
 /** Register notice presentations with their business-owned display fields and actions.
  * @param ctx - Workspace plugin context.
  * @param viewStore - Viewing store, read only by archive notices.
@@ -99,7 +126,12 @@ export function registerToasts(
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'createFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'createFailed'> => ({
-        display: (notice, t) => ({ text: t('toast.createFailed', { message: notice.message }), tone: 'warning', holdMs: 6000 }),
+        display: (notice, t) => ({
+          text: t('toast.createFailed', { message: notice.message }), tone: 'warning', holdMs: 6000,
+          // The Toast surface is click-through, so its text cannot be selected;
+          // offer the raw error on the clipboard instead.
+          actions: [{ label: t('toast.copyError'), onClick: () => { copyText(notice.message) } }],
+        }),
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'createFailed'>>)
     yield ctx.slots.register({
