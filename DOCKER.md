@@ -2,16 +2,17 @@
 
 Multi-stage image: `build` compiles the whole pnpm workspace (`pnpm build`:
 host + client libraries and the web bundle); `runtime` ships only the built
-tree, runs as non-root `10001:10001`, and binds one concrete interface IP.
+tree, runs as the host UID/GID (`1000:1000` by default, so it can write the
+bind-mounted host `~/.dsh`), and binds one concrete interface IP.
 DSH rejects wildcard binds (`0.0.0.0`), so `docker-entrypoint.sh` resolves
 the container's primary IP at startup and passes it to `dsh web --host`.
 
 ## Run
 
 ```bash
-docker/build-and-up.sh            # build + start, wait for health
-docker/build-and-up.sh --rebuild  # clean rebuild, then start
-docker/build-and-up.sh --logs     # start, then follow logs
+./build-and-up.sh            # build + start, wait for health
+./build-and-up.sh --rebuild  # clean rebuild, then start
+./build-and-up.sh --logs     # start, then follow logs
 ```
 
 Then open **http://localhost:3080**.
@@ -26,12 +27,19 @@ so the same `localhost:3080` URL works in the Windows browser. The server
 advertises `--public-url http://localhost:3080` and trusts `localhost` /
 `127.0.0.1` authorities for the browser-trust fence.
 
-## Local only
+## Shared state (host `~/.dsh`)
 
 - Image is `dsh:local` — never pushed to a registry.
-- Profile/sessions/plugins live in the local named volume `dsh-profile`
-  (`DSH_PROFILE_DIR=/data/profile`); agent work lives in `docker/workspace/`.
-- No host `~/.dsh` is mounted, so host and container profiles stay independent.
+- The host's `~/.dsh` is bind-mounted at `/home/dsh/.dsh`, so host `dsh web`
+  and the container share ONE profile/sessions/plugins/auth store and either
+  launch type sees the other's data. No Docker named volume is used.
+  **Run only one instance at a time** — both writers share session lock files.
+- Agent work lives in `workspace/`; the native-addon cache is
+  bind-mounted from `~/.cache/dsh-native` (disk-backed, host-owned).
+- Host-only `@local/*` profile bundles (`@local/nanobot-mcp`,
+  `@local/central-ai-mcp`) resolve via symlinks/absolute paths under
+  `~/projects` / `~/central-ai-ecosystem`, so the container logs
+  "skipping profile bundle" and runs without them — core `dsh web` is unaffected.
 - `host.docker.internal` maps to the host gateway for reaching local services.
 
 ## Notes
@@ -47,8 +55,7 @@ advertises `--public-url http://localhost:3080` and trusts `localhost` /
 ## Manage
 
 ```bash
-docker compose -f docker/docker-compose.yml ps
-docker compose -f docker/docker-compose.yml logs -f dsh
-docker compose -f docker/docker-compose.yml down        # keep volumes
-docker compose -f docker/docker-compose.yml down -v     # also wipe profile
+docker compose -f docker-compose.yml ps
+docker compose -f docker-compose.yml logs -f dsh
+docker compose -f docker-compose.yml down        # state stays in ~/.dsh
 ```
