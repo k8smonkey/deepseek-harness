@@ -30,6 +30,8 @@ export interface DirectoryPickerHostFacts {
   platform: NodeJS.Platform
   /** SSH launch fact from the inherited process layer, independent of `.env` values. */
   ssh: boolean
+  /** Whether the host process runs under Windows Subsystem for Linux. */
+  wsl: boolean
   /** Environment sample; DISPLAY/WAYLAND_DISPLAY marks a Linux display. */
   env: DirectoryPickerEnv
   /** Whether a Linux chooser binary the native backend can drive (zenity/kdialog) is on PATH; consulted only when `platform` is linux. */
@@ -44,7 +46,10 @@ const present = (value: string | undefined): boolean => value !== undefined && v
  * the operator can see the host display and the native backend can serve it:
  * no remote-authority trust, a loopback bind (remote-authority trust or a
  * non-loopback bind admits remote browsers no OS chooser can reach), no SSH
- * launch (a forwarded connection cannot display the server's chooser), and a
+ * launch (a forwarded connection cannot display the server's chooser), no WSL
+ * launch (on WSLg the native chooser maps to a Wayland/XWayland surface that a
+ * server-spawned dialog does not surface, so the browse picker is the servable
+ * one there), and a
  * servable display session — assumed on darwin/win32, requiring
  * `DISPLAY`/`WAYLAND_DISPLAY` plus a chooser binary on linux, and never true
  * elsewhere (the native backend drives exactly darwin/win32/linux). Anything
@@ -56,6 +61,7 @@ const present = (value: string | undefined): boolean => value !== undefined && v
 export function resolveDirectoryPickerBackend(facts: DirectoryPickerHostFacts): DirectoryPickerBackendKind {
   if (facts.allowsRemoteAuthorities || !isLoopbackHost(facts.bindHost)) return 'browse'
   if (facts.ssh) return 'browse'
+  if (facts.wsl) return 'browse'
   if (facts.platform === 'darwin' || facts.platform === 'win32') return 'native'
   if (facts.platform !== 'linux' || !facts.linuxChooser) return 'browse'
   return present(facts.env.DISPLAY) || present(facts.env.WAYLAND_DISPLAY) ? 'native' : 'browse'
