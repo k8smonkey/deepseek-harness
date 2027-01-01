@@ -47,6 +47,12 @@ trusted by any other system; do not expose this port beyond the host.
   **Run only one instance at a time** — both writers share session lock files.
 - Agent work lives in `workspace/`; the native-addon cache is
   bind-mounted from `~/.cache/dsh-native` (disk-backed, host-owned).
+- The host project tree is bind-mounted at the same path inside the
+  container, so host paths the UI hands to the server as session working
+  directories resolve there (without it, `mkdir -p` of a host path fails
+  with `EACCES` against the root-owned container `/home`). Set
+  `DSH_PROJECTS_DIR` in a local, gitignored `.env` (see `.env.example`);
+  it defaults to `~/projects` when unset.
 - Host-only `@local/*` profile bundles (`@local/nanobot-mcp`,
   `@local/central-ai-mcp`) resolve via symlinks/absolute paths under
   `~/projects` / `~/central-ai-ecosystem`, so the container logs
