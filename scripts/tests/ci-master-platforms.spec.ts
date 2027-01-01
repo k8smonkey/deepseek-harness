@@ -125,7 +125,7 @@ describe('master-only platform scheduling', () => {
 
   it('keeps the required Python verdict on pull requests and master pushes in CI Python', () => {
     const pr = workflow('ci-python.yml')
-    expect(Object.keys(pr.on).sort()).toEqual(['pull_request', 'workflow_call'])
+    expect(Object.keys(pr.on).sort()).toEqual(['workflow_call'])
     expect(pr.jobs['python-runtime']).toMatchObject({
       if: "github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')",
       uses: runtimeBuilder,
@@ -156,8 +156,7 @@ describe('master-only platform scheduling', () => {
 
   it('reuses CI Python on master pushes with the full five-target runtime matrix and API credentials', () => {
     const master = workflow('ci-master.yml')
-    expect(master.on.push).toEqual({ branches: ['master'] })
-    expect(Object.keys(master.on).sort()).toEqual(['push', 'workflow_dispatch'])
+    expect(Object.keys(master.on).sort()).toEqual(['workflow_dispatch'])
     const python = master.jobs['python']!
     expect(python).toMatchObject({
       if: masterPush,

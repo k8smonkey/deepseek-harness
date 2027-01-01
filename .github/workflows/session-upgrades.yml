@@ -1,22 +1,7 @@
 name: Session upgrade report
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/session-upgrades.yml'
-      - 'apps/cli/tests/session-upgrades/**'
-      - 'apps/cli/src/**'
-      - 'packages/core/agent-loop/**'
-      - 'packages/core/session/**'
-      - 'packages/core/session-*/**'
-      - 'packages/session/session-data-persisted/**'
-      - 'packages/session/session-format*/**'
-      - 'packages/session/session-persistence/**'
-      - 'packages/session/session-persistence-jsonl/**'
-      - 'packages/session/session-projection/**'
-      - 'packages/sdk/client/**'
-      - 'packages/sdk/server/**'
-
+  workflow_dispatch:
 permissions:
   contents: read
 

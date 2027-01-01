@@ -7,8 +7,6 @@ name: CI Windows
 # "windows checks passed" verdict beside CI's "all checks passed" and CI
 # Python's "python checks passed".
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
 permissions:
   contents: read

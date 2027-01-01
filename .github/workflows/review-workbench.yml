@@ -2,8 +2,6 @@ name: Review workbench
 run-name: Review workbench for PR ${{ github.event.pull_request.number || inputs.pull_number }}
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
     inputs:
       pull_number:

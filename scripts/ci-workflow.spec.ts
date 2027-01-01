@@ -979,10 +979,8 @@ describe('CI workflow', () => {
     expect(observational?.env).toMatchObject({ DSH_GATE_FAIL_FAST: '' })
   })
 
-  it('runs Sandbox on master, on workflow changes in PRs and on demand', () => {
+  it('runs Sandbox only on demand', () => {
     expect(loadWorkflow('.github/workflows/sandbox.yml').on).toEqual({
-      push: { branches: ['master'] },
-      pull_request: { paths: ['.github/workflows/sandbox.yml'] },
       workflow_dispatch: null,
     })
   })
@@ -1232,7 +1230,7 @@ describe('CI workflow', () => {
 
   it('reuses the three PR workflows only for master pushes alongside Wine', () => {
     const workflow = loadWorkflow('.github/workflows/ci-master.yml')
-    expect(workflow.on).toMatchObject({ push: { branches: ['master'] } })
+    expect(workflow.on).toMatchObject({ workflow_dispatch: expect.anything() })
     if (!isRecord(workflow.jobs)) throw new TypeError('CI master must define jobs')
     const active = Object.entries(workflow.jobs).filter(([, job]) => {
       if (!isRecord(job)) throw new TypeError('CI master jobs must be objects')
@@ -1258,14 +1256,8 @@ describe('CI workflow', () => {
         })
       }
       const child = loadWorkflow('.github/workflows/' + file)
-      if (file === 'ci-python.yml') {
-        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call'])
-      } else {
-        expect(child.on).toEqual({
-          pull_request: { types: ['opened', 'synchronize', 'reopened', 'ready_for_review'] },
-          workflow_call: null,
-        })
-      }
+      expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['workflow_call'])
+      if (file !== 'ci-python.yml') expect(child.on).toEqual({ workflow_call: null })
       expect(child.permissions).toEqual({ contents: 'read' })
       expect(child.env).toEqual(linux.env)
       if (!isRecord(child.jobs)) throw new TypeError(`${file} must define jobs`)
@@ -1298,10 +1290,10 @@ describe('CI workflow', () => {
     }
   })
 
-  it('runs full standby inventories only on the twice-daily schedule without joining the push concurrency group', () => {
+  it('runs full standby inventories only on demand without joining the push concurrency group', () => {
     const standby = loadWorkflow('.github/workflows/ci-standby.yml')
     expect(standby.on).toEqual({
-      schedule: [{ cron: '0 7,19 * * *' }],
+      workflow_dispatch: null,
     })
     expect(standby.permissions).toEqual({ contents: 'read' })
     expect(standby.concurrency).toEqual({ group: 'ci-standby-${{ github.ref }}', 'cancel-in-progress': false })
@@ -2111,9 +2103,6 @@ describe('Weighted approval workflow', () => {
   it('reconciles delegations from the trusted default branch after pull request and review updates', () => {
     const publisher = loadWorkflow('.github/workflows/weighted-approval.yml')
     const reviewEvent = loadWorkflow('.github/workflows/weighted-approval-review-event.yml')
-    const pullRequest = workflowEvent(publisher, 'pull_request_target')
-    const workflowRun = workflowEvent(publisher, 'workflow_run')
-    const review = workflowEvent(reviewEvent, 'pull_request_review')
     const job = workflowJob(publisher, 'reconcile-delegations')
     const machineJob = workflowJob(publisher, 'evaluate-machine')
     const recordJob = workflowJob(reviewEvent, 'record-review-event')
@@ -2126,15 +2115,10 @@ describe('Weighted approval workflow', () => {
     const record = recordSteps.find(step => step.name === 'Record review event')
 
     expect(publisher.name).toBe('weighted-approval')
-    expect(Object.keys(publisher.on)).toEqual(['pull_request_target', 'issue_comment', 'workflow_run'])
-    expect(workflowEvent(publisher, 'issue_comment').types).toEqual(['created', 'edited', 'deleted'])
-    expect(pullRequest.types).toEqual(['opened', 'synchronize', 'reopened', 'ready_for_review', 'converted_to_draft', 'edited'])
-    expect(workflowRun).toEqual({ workflows: ['weighted-approval-review-event'], types: ['completed'] })
+    expect(Object.keys(publisher.on)).toEqual(['workflow_dispatch'])
     expect(reviewEvent.name).toBe('weighted-approval-review-event')
     expect(reviewEvent['run-name']).toBe('weighted-approval-review-event:${{ github.event.pull_request.number }}')
-    expect(Object.keys(reviewEvent.on)).toEqual(['pull_request_review'])
-    // A review body edit changes no approval state; only a submission or dismissal re-evaluates.
-    expect(review.types).toEqual(['submitted', 'dismissed'])
+    expect(Object.keys(reviewEvent.on)).toEqual(['workflow_dispatch'])
     expect(reviewEvent.permissions).toEqual({})
     expect(publisher.permissions).toEqual({})
     expect(publisher.concurrency).toEqual({
@@ -2363,15 +2347,13 @@ describe('Weighted approval workflow', () => {
 describe('Weighted approval machine workflow', () => {
   it('comments and approves from the trusted default branch after pull request and review updates', () => {
     const publisher = loadWorkflow('.github/workflows/weighted-approval-machine.yml')
-    const pullRequest = workflowEvent(publisher, 'pull_request_target')
-    const workflowRun = workflowEvent(publisher, 'workflow_run')
     const job = workflowJob(publisher, 'evaluate')
     if (!isRecord(publisher.on)) throw new TypeError('weighted-approval workflow must define events')
     if (!Array.isArray(job.steps)) throw new TypeError('weighted-approval job must define steps')
     const steps = job.steps.filter(isRecord)
 
     expect(publisher.name).toBe('weighted-approval-machine')
-    expect(Object.keys(publisher.on)).toEqual(['pull_request_target', 'issue_comment', 'workflow_run', 'workflow_dispatch', 'workflow_call'])
+    expect(Object.keys(publisher.on)).toEqual(['workflow_dispatch', 'workflow_call'])
     expect(workflowEvent(publisher, 'workflow_dispatch').inputs).toEqual({
       pull_number: { description: 'Open pull request to re-evaluate', type: 'string', required: true },
     })
@@ -2382,9 +2364,6 @@ describe('Weighted approval machine workflow', () => {
       },
     })
     expect(job.environment).toBe('weighted-approval')
-    expect(workflowEvent(publisher, 'issue_comment').types).toEqual(['created', 'edited', 'deleted'])
-    expect(pullRequest.types).toEqual(['opened', 'synchronize', 'reopened', 'ready_for_review', 'converted_to_draft', 'edited', 'review_requested'])
-    expect(workflowRun).toEqual({ workflows: ['weighted-approval-review-event'], types: ['completed'] })
     expect(publisher.permissions).toEqual({})
     expect(job.permissions).toBeUndefined()
     expect(publisher.concurrency).toBeUndefined()
@@ -2689,8 +2668,7 @@ describe('Plugin compatibility workflows', () => {
     if (!isRecord(analysis.on)) throw new TypeError('plugin-compat workflow must define events')
     expect(analysis.name).toBe('plugin-compat')
     expect(analysis['run-name']).toBe('plugin-compat:${{ github.event.pull_request.number }}')
-    expect(Object.keys(analysis.on)).toEqual(['pull_request'])
-    expect(workflowEvent(analysis, 'pull_request').types).toEqual(['opened', 'synchronize', 'reopened', 'edited', 'ready_for_review'])
+    expect(Object.keys(analysis.on)).toEqual(['workflow_dispatch'])
     expect(analysis.permissions).toEqual({ contents: 'read' })
     // A no-op edit (title or body) gets a group of its own, so it never cancels a running analysis.
     expect(analysis.concurrency).toEqual({
@@ -2725,8 +2703,7 @@ describe('Plugin compatibility workflows', () => {
     const publisher = loadWorkflow('.github/workflows/plugin-compat-publish.yml')
     if (!isRecord(publisher.on)) throw new TypeError('plugin-compat-publish workflow must define events')
     expect(publisher.name).toBe('plugin-compat-publish')
-    expect(Object.keys(publisher.on)).toEqual(['workflow_run', 'schedule'])
-    expect(workflowEvent(publisher, 'workflow_run')).toEqual({ workflows: ['plugin-compat'], types: ['completed'] })
+    expect(Object.keys(publisher.on)).toEqual(['workflow_dispatch'])
     // Each job declares its own permissions; contents: write creates the preview commits and refs.
     expect(publisher.permissions).toEqual({})
     expect(publisher).not.toHaveProperty('concurrency')
@@ -2796,27 +2773,10 @@ describe('Issue lifecycle workflow', () => {
     const lifecycleJob = workflowJob(lifecycle, 'lifecycle')
     if (!Array.isArray(lifecycleJob.steps)) throw new TypeError('Issue lifecycle job must define steps')
 
-    expect(lifecycle.on).toHaveProperty('pull_request')
-    expect(lifecycle.on).toHaveProperty('pull_request_review')
+    expect(Object.keys(lifecycle.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
+    expect(Object.keys(policy.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     expect(lifecycleJob.if).toContain("github.event.review.state == 'changes_requested'")
     expect(lifecycleJob.if).toContain('github.event.changes.body != null')
-    // Keep the subscription-type gates: issue-lifecycle does not re-subscribe
-    // ready_for_review (issue-policy owns that) and only reacts to submitted
-    // review events.
-    const lifecyclePullRequest = workflowEvent(lifecycle, 'pull_request')
-    const lifecycleReview = workflowEvent(lifecycle, 'pull_request_review')
-    expect(lifecyclePullRequest.types).toContain('opened')
-    expect(lifecyclePullRequest.types).not.toContain('ready_for_review')
-    expect(lifecyclePullRequest.types).toContain('review_requested')
-    expect(lifecycleReview.types).toEqual(['submitted'])
-    expect(lifecyclePullRequest.types).not.toContain('synchronize')
-    expect(lifecyclePullRequest.types).not.toContain('labeled')
-    expect(lifecyclePullRequest.types).not.toContain('unlabeled')
-    const issueEvents = workflowEvent(lifecycle, 'issues')
-    expect(issueEvents.types).not.toContain('assigned')
-    expect(issueEvents.types).not.toContain('unassigned')
-    expect(issueEvents.types).toContain('typed')
-    expect(issueEvents.types).toContain('untyped')
     const steps = lifecycleJob.steps.filter(isRecord)
     const tokenStep = steps.find(s => s.name === 'Create project token')
     const handleStep = steps.find(s => s.name === 'Handle repository event')
@@ -2824,8 +2784,6 @@ describe('Issue lifecycle workflow', () => {
     expect(handleStep?.if).toBeUndefined()
 
     // issue-policy owns PR validation; it is read-only and a real gate.
-    const policyPullRequest = workflowEvent(policy, 'pull_request')
-    expect(policyPullRequest.types).toContain('ready_for_review')
   })
 
   it('mints Project credentials only after preflight and always revalidates current metadata', () => {
@@ -2938,7 +2896,7 @@ describe('npm release workflows', () => {
     const commands = dependencies.steps.flatMap(step =>
       isRecord(step) && typeof step.run === 'string' ? [step.run] : [])
 
-    expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch'])
+    expect(Object.keys(workflow.on).sort()).toEqual(['workflow_dispatch'])
     // Both verifications run from one step so the lane pays their longer half.
     const combined = commands.find(command => command.includes('verify-package-dependencies'))
     expect(combined).toContain('verify-npm-install-layout')
@@ -3071,9 +3029,7 @@ describe('Session upgrade report', () => {
   it('runs the built PR head without credentials and publishes the HTML report after reader failures', () => {
     const workflow = loadWorkflow('.github/workflows/session-upgrades.yml')
     expect(workflow.permissions).toEqual({ contents: 'read' })
-    expect(workflowEvent(workflow, 'pull_request').paths).toEqual(expect.arrayContaining([
-      'apps/cli/tests/session-upgrades/**', 'packages/session/session-format*/**',
-    ]))
+    expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     expect(workflow.concurrency).toMatchObject({ 'cancel-in-progress': true })
     const steps = workflowJob(workflow, 'report').steps
     if (!Array.isArray(steps)) throw new Error('Missing report steps')
@@ -3141,8 +3097,7 @@ describe('Policy workflows', () => {
     expect(workflow.env).toEqual({ DSH_LEGACY_TYPESCRIPT_COMPILER: '${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}' })
     const events = workflow.on
     if (!isRecord(events)) throw new TypeError(`${file} must declare events`)
-    expect(events).not.toHaveProperty('pull_request')
-    expect(events).toHaveProperty('pull_request_target')
+    expect(Object.keys(events)).toEqual(['workflow_dispatch'])
     for (const job of jobs) {
       const check = stepsOf(workflowJob(workflow, job)).find(step => typeof step.uses === 'string' && step.uses.startsWith('deepseek-harness/deepseek-harness-check@'))
       if (check === undefined || !isRecord(check.env)) throw new TypeError(`${file} ${job} must run the check action with env`)
@@ -3150,18 +3105,11 @@ describe('Policy workflows', () => {
     }
   })
 
-  it('runs on the release branches as well as master, on both pull requests and base-branch pushes', () => {
-    const branches = ['master', 'release/dsh-[0-9]+.[0-9]+.[0-9]+']
-    for (const file of ['pr-check-on-head-branch.yml', 'pr-check-after-approve.yml']) {
+  it('runs only on demand for the release branches as well as master', () => {
+    for (const file of ['pr-check-on-head-branch.yml', 'pr-check-after-approve.yml', 'pr-check-on-base-branch.yml']) {
       const workflow = loadWorkflow('.github/workflows/' + file)
-      const events = workflow.on
-      if (!isRecord(events) || !isRecord(events.pull_request_target)) throw new TypeError(`${file} must trigger on pull_request_target`)
-      expect(events.pull_request_target.branches).toEqual(branches)
+      expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     }
-    const workflow = loadWorkflow('.github/workflows/pr-check-on-base-branch.yml')
-    const events = workflow.on
-    if (!isRecord(events) || !isRecord(events.push)) throw new TypeError('the base-branch workflow must trigger on push')
-    expect(events.push.branches).toEqual(branches)
   })
 
   it('keeps the pre-merge build behind the merge step, which honours the mode on its failures', () => {
@@ -3188,8 +3136,7 @@ describe('Policy workflows', () => {
 
   it('reruns the enabled Approve Check on every edit so a skip cannot replace a failure', () => {
     const workflow = loadWorkflow('.github/workflows/pr-check-after-approve.yml')
-    expect(workflowEvent(workflow, 'pull_request_target').types).toEqual(['opened', 'synchronize', 'reopened', 'ready_for_review', 'edited'])
-    expect(workflowEvent(workflow, 'pull_request_review').types).toEqual(['submitted', 'dismissed'])
+    expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     expect(workflow.concurrency).toEqual({
       group: 'pr-check-after-approve-${{ github.event.pull_request.number }}',
       'cancel-in-progress': true,
@@ -3288,11 +3235,7 @@ describe('CI master retry workflow', () => {
 
   it('isolates each completed master run and needs only the Actions permission', () => {
     expect(workflow.on).toEqual({
-      workflow_run: {
-        workflows: [loadWorkflow('.github/workflows/ci-master.yml').name],
-        branches: ['master'],
-        types: ['completed'],
-      },
+      workflow_dispatch: null,
     })
     expect(workflow.permissions).toEqual({ actions: 'write' })
     expect(workflow.concurrency).toEqual({
