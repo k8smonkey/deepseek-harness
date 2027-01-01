@@ -47,3 +47,16 @@ The workflow specs in `scripts/` (`ci-workflow.spec.ts`,
 `tests/ci-release-selfhosted.spec.ts`, `preview-workflow.spec.ts`,
 `review-workbench/tests/workflow.spec.ts`) were updated to assert the
 manual-only trigger sets.
+
+## Local fixes
+
+- `fix(directory-picker-auto)`: force the in-web browse picker on WSL.
+  With `DISPLAY`/`WAYLAND_DISPLAY` set, the picker resolved to the native
+  Zenity backend, whose dialog maps to a Weston surface that never appears
+  on WSLg. The `wsl` host fact (from `isWsl()`) now returns `browse`
+  regardless of display env.
+- `fix(ui-workspace)`: offer a Copy error action on the new-session
+  failure toast. The toast is click-through (`pointer-events: none`), so
+  its raw RPC error could not be selected or copied; the action puts it
+  on the clipboard (async API with a textarea fallback), with
+  `toast.copyError` in all 8 locales.
