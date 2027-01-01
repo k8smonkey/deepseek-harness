@@ -57,6 +57,11 @@ trusted by any other system; do not expose this port beyond the host.
   `@local/central-ai-mcp`) resolve via symlinks/absolute paths under
   `~/projects` / `~/central-ai-ecosystem`, so the container logs
   "skipping profile bundle" and runs without them — core `dsh web` is unaffected.
+  Mounting `central-ai-ecosystem` does **not** enable them: the MCP servers
+  launch via host Python venvs (absolute symlinks into
+  `~/.local/share/uv/python`, and the image has no Python) and drive host
+  Chrome over CDP on `127.0.0.1:9333`/`9335`, which is the container's own
+  loopback inside Docker. Use host `dsh web` for those tools.
 - `host.docker.internal` maps to the host gateway for reaching local services.
 
 ## Notes
