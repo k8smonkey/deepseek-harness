@@ -63,6 +63,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /data/profile /workspace && chown -R 10001:10001 /data /workspace /home/dsh
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app /app
+# Self-signed TLS cert for the local web UI (SANs: localhost, 127.0.0.1,
+# ::1). Generated at image build time so the cert is stable across
+# restarts — the browser's "proceed anyway" exception then persists
+# instead of re-prompting on every start. Local-only: never trusted by
+# anyone else; see DOCKER.md.
+RUN mkdir -p /etc/dsh-tls && openssl req -x509 -newkey rsa:2048 -nodes \
+        -keyout /etc/dsh-tls/key.pem -out /etc/dsh-tls/cert.pem \
+        -days 3650 -subj "/CN=localhost" \
+        -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1" \
+    && chmod 644 /etc/dsh-tls/cert.pem && chmod 644 /etc/dsh-tls/key.pem \
+    && chown -R 10001:10001 /etc/dsh-tls
 COPY --chown=10001:10001 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # 755, not chmod +x: the COPY --chown file lands 711-ish (read only for the
 # owner), so a non-owner compose `user:` (host UID) cannot read the script.
@@ -73,6 +84,7 @@ EXPOSE 3080
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["web"]
 # 401 = up (auth required); 200 also fine. DSH binds one concrete interface
-# IP (no wildcard), so probe that address, not loopback.
+# IP (no wildcard), so probe that address, not loopback. HTTPS with the
+# image's self-signed cert: NODE_TLS_REJECT_UNAUTHORIZED=0 is probe-only.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD node -e "const os=require('os');const ip=Object.values(os.networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal)?.address;if(!ip)process.exit(1);fetch('http://'+ip+':3080/').then(r=>process.exit(r.status===401||r.status===200?0:1)).catch(()=>process.exit(1))"
+  CMD NODE_TLS_REJECT_UNAUTHORIZED=0 node -e "const os=require('os');const ip=Object.values(os.networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal)?.address;if(!ip)process.exit(1);fetch('https://'+ip+':3080/').then(r=>process.exit(r.status===401||r.status===200?0:1)).catch(()=>process.exit(1))"
