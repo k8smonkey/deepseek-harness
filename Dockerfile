@@ -55,7 +55,6 @@ RUN DSH_CLIENT_COMMIT_HASH="$DSH_CLIENT_COMMIT_HASH" pnpm build
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     DSH_PROFILE=web \
-    DSH_PROFILE_DIR=/data/profile \
     HOME=/home/dsh
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates git iproute2 \
@@ -64,8 +63,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /data/profile /workspace && chown -R 10001:10001 /data /workspace /home/dsh
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app /app
-COPY --chown=10001:10001 docker/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY --chown=10001:10001 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# 755, not chmod +x: the COPY --chown file lands 711-ish (read only for the
+# owner), so a non-owner compose `user:` (host UID) cannot read the script.
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 USER 10001:10001
 VOLUME ["/data", "/workspace"]
 EXPOSE 3080

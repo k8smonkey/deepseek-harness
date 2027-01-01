@@ -1,8 +1,8 @@
 services:
   dsh:
     build:
-      context: ..
-      dockerfile: docker/Dockerfile
+      context: .
+      dockerfile: Dockerfile
       args:
         NODE_VERSION: "24"
         DSH_CLIENT_COMMIT_HASH: "${DSH_CLIENT_COMMIT_HASH:-0000000}"
@@ -18,19 +18,30 @@ services:
       - "${DSH_HOST_PORT:-3080}:3080"
     environment:
       DSH_PROFILE: web
-      DSH_PROFILE_DIR: /data/profile
+      # NOTE: DSH_PROFILE_DIR is output-only (app injects it into agent shells
+      # from its own $HOME/.dsh/profiles/<name> resolution); setting it here
+      # does nothing. State is rooted at $HOME/.dsh, so share that directly.
       DSH_WEB_PORT: "3080"
       NODE_ENV: production
       # Native-addon loader materializes binaries under os.tmpdir(); tmpfs
       # /tmp breaks its hard-link cache step, so keep the cache on disk.
       NARB_NATIVE_CACHE_DIR: /home/dsh/.cache/node-addon-native-custom-loader
-    # All state stays local: named volumes on this machine only.
+    # Shared state: bind-mount the host's ~/.dsh so host `dsh web` and this
+    # container use ONE profile/sessions/plugins/auth store (no divergence,
+    # survives rebuilds and either launch type). Run as the host UID/GID
+    # (see `user:` below) because ~/.dsh is 700, owned by the host user.
+    # Only ever run ONE instance at a time — both writers share lock files.
     volumes:
-      - dsh-profile:/data/profile   # profile, sessions, plugins, auth
+      - "${HOME}/.dsh:/home/dsh/.dsh"
+      # Native-addon cache stays disk-backed (not tmpfs /tmp) and host-owned.
+      - "${HOME}/.cache/dsh-native:/home/dsh/.cache/node-addon-native-custom-loader"
       - ./workspace:/workspace      # agent working directory (local dir)
     working_dir: /workspace
     restart: unless-stopped
-    user: "10001:10001"
+    # Host UID/GID (default tashane=1000:1000) so the bind-mounted ~/.dsh
+    # (700, host-owned) is readable/writable and writes stay host-owned.
+    # Override with DSH_UID/DSH_GID if the host user differs.
+    user: "${DSH_UID:-1000}:${DSH_GID:-1000}"
     # Reach the WSL/Windows host (e.g. local LLM servers) from the container.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -60,7 +71,3 @@ services:
       timeout: 5s
       start_period: 60s
       retries: 3
-
-volumes:
-  dsh-profile:      # local Docker volume, stays on this machine
-    name: dsh-profile
