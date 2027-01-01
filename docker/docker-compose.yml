@@ -1,0 +1,66 @@
+services:
+  dsh:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        NODE_VERSION: "24"
+        DSH_CLIENT_COMMIT_HASH: "${DSH_CLIENT_COMMIT_HASH:-0000000}"
+    image: dsh:local        # local only — never pushed to a registry
+    container_name: dsh
+    # Publish on ALL host interfaces (no 127.0.0.1 prefix). Inside WSL,
+    # Docker Desktop forwards published ports to the Windows host, so
+    # http://localhost:3080 works from the Windows browser. Binding only
+    # 127.0.0.1 in WSL would not reliably forward.
+    ports:
+      # Host port defaults to 3080; override with DSH_HOST_PORT (e.g. 3081)
+      # while the host DSH instance still occupies 3080.
+      - "${DSH_HOST_PORT:-3080}:3080"
+    environment:
+      DSH_PROFILE: web
+      DSH_PROFILE_DIR: /data/profile
+      DSH_WEB_PORT: "3080"
+      NODE_ENV: production
+      # Native-addon loader materializes binaries under os.tmpdir(); tmpfs
+      # /tmp breaks its hard-link cache step, so keep the cache on disk.
+      NARB_NATIVE_CACHE_DIR: /home/dsh/.cache/node-addon-native-custom-loader
+    # All state stays local: named volumes on this machine only.
+    volumes:
+      - dsh-profile:/data/profile   # profile, sessions, plugins, auth
+      - ./workspace:/workspace      # agent working directory (local dir)
+    working_dir: /workspace
+    restart: unless-stopped
+    user: "10001:10001"
+    # Reach the WSL/Windows host (e.g. local LLM servers) from the container.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 4g
+        reservations:
+          cpus: "1.0"
+          memory: 1g
+    healthcheck:
+      # Probe the container's concrete interface IP (DSH rejects wildcard binds).
+      test: ["CMD", "node", "-e", "const os=require('os');const ip=Object.values(os.networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal)?.address;if(!ip)process.exit(1);fetch('http://'+ip+':3080/').then(r=>process.exit(r.status===401||r.status===200?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+volumes:
+  dsh-profile:      # local Docker volume, stays on this machine
+    name: dsh-profile

@@ -1,0 +1,18 @@
+# Keep the build context small and local-only; the Dockerfile copies
+# only what the build needs. Host artifacts never enter the image.
+.git/
+.github/
+node_modules/
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+.dsh/
+docker/workspace/
+*.log
+.env*
+coverage/
+.cache/
+.idea/
+.vscode/
+AGENTS.md
+CLAUDE.md
