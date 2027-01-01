@@ -7,10 +7,6 @@
 name: Sandbox
 
 on:
-  push:
-    branches: [master]
-  pull_request:
-    paths: ['.github/workflows/sandbox.yml']
   workflow_dispatch:
 
 concurrency:

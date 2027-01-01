@@ -3,15 +3,14 @@ import { resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 import { expect, it } from 'vitest'
 
-it('delegates only master push tips and manual refreshes with exactly the two Pages App secrets', () => {
+it('delegates only manual refreshes with exactly the two Pages App secrets', () => {
   const workflow = yaml.load(readFileSync(resolve(import.meta.dirname, '../.github/workflows/api-map-master.yml'), 'utf8')) as {
     on: Record<string, unknown>
     permissions: unknown
     concurrency?: unknown
     jobs: unknown
   }
-  expect(Object.keys(workflow.on).sort()).toEqual(['push', 'workflow_dispatch'])
-  expect(workflow.on.push).toEqual({ branches: ['master'] })
+  expect(Object.keys(workflow.on).sort()).toEqual(['workflow_dispatch'])
   expect(workflow.on.workflow_dispatch).toMatchObject({ inputs: { commit: { type: 'string', required: false } } })
   expect(workflow.concurrency).toBeUndefined()
   expect(workflow.permissions).toEqual({ contents: 'read' })

@@ -38,7 +38,6 @@ const { select, reviewers, generate, publish } = workflow.jobs
 
 test('PR updates include drafts and every target, while title and body edits and disabled automation do no work', () => {
   expect(workflow.on).toEqual({
-    pull_request: { types: ['opened', 'synchronize', 'reopened', 'edited'] },
     workflow_dispatch: {
       inputs: { pull_number: { description: 'Open PR number, including drafts', type: 'string', required: true } },
     },
