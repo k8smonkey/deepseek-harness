@@ -2773,8 +2773,8 @@ describe('Issue lifecycle workflow', () => {
     const lifecycleJob = workflowJob(lifecycle, 'lifecycle')
     if (!Array.isArray(lifecycleJob.steps)) throw new TypeError('Issue lifecycle job must define steps')
 
-    expect(Object.keys(lifecycle.on)).toEqual(['workflow_dispatch'])
-    expect(Object.keys(policy.on)).toEqual(['workflow_dispatch'])
+    expect(Object.keys(lifecycle.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
+    expect(Object.keys(policy.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     expect(lifecycleJob.if).toContain("github.event.review.state == 'changes_requested'")
     expect(lifecycleJob.if).toContain('github.event.changes.body != null')
     const steps = lifecycleJob.steps.filter(isRecord)
@@ -3029,7 +3029,7 @@ describe('Session upgrade report', () => {
   it('runs the built PR head without credentials and publishes the HTML report after reader failures', () => {
     const workflow = loadWorkflow('.github/workflows/session-upgrades.yml')
     expect(workflow.permissions).toEqual({ contents: 'read' })
-    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
+    expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     expect(workflow.concurrency).toMatchObject({ 'cancel-in-progress': true })
     const steps = workflowJob(workflow, 'report').steps
     if (!Array.isArray(steps)) throw new Error('Missing report steps')
@@ -3108,7 +3108,7 @@ describe('Policy workflows', () => {
   it('runs only on demand for the release branches as well as master', () => {
     for (const file of ['pr-check-on-head-branch.yml', 'pr-check-after-approve.yml', 'pr-check-on-base-branch.yml']) {
       const workflow = loadWorkflow('.github/workflows/' + file)
-      expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
+      expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     }
   })
 
@@ -3136,7 +3136,7 @@ describe('Policy workflows', () => {
 
   it('reruns the enabled Approve Check on every edit so a skip cannot replace a failure', () => {
     const workflow = loadWorkflow('.github/workflows/pr-check-after-approve.yml')
-    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
+    expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch'])
     expect(workflow.concurrency).toEqual({
       group: 'pr-check-after-approve-${{ github.event.pull_request.number }}',
       'cancel-in-progress': true,
