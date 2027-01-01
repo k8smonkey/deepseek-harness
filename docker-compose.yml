@@ -36,6 +36,12 @@ services:
       # Native-addon cache stays disk-backed (not tmpfs /tmp) and host-owned.
       - "${HOME}/.cache/dsh-native:/home/dsh/.cache/node-addon-native-custom-loader"
       - ./workspace:/workspace      # agent working directory (local dir)
+      # Host project tree at the SAME path: the UI hands host paths to the
+      # server as session cwds, and createAgent mkdir -p's them. Without
+      # this mount the path doesn't exist in the container and the mkdir
+      # fails with EACCES (root-owned /home). Set DSH_PROJECTS_DIR in a
+      # local, gitignored .env (see .env.example); defaults to ~/projects.
+      - "${DSH_PROJECTS_DIR:-${HOME}/projects}:${DSH_PROJECTS_DIR:-${HOME}/projects}"
     working_dir: /workspace
     restart: unless-stopped
     # Host UID/GID (default tashane=1000:1000) so the bind-mounted ~/.dsh
