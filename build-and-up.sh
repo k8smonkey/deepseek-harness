@@ -6,7 +6,7 @@
 #   ./build-and-up.sh --logs     # start, then follow logs
 # All state stays local: image dsh:local, bind-mounted host ~/.dsh
 # (shared with host `dsh web`), bind mount ./workspace.
-# From WSL, open http://localhost:3080
+# From WSL, open https://localhost:3080
 # in the Windows browser (published port is forwarded by Docker Desktop).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -31,11 +31,11 @@ else
 fi
 echo '==> Starting dsh...'
 docker compose -f docker-compose.yml up -d
-echo '==> Waiting for health (401/200 on 127.0.0.1:3080)...'
+echo '==> Waiting for health (401/200 on https://127.0.0.1:3080)...'
 for i in $(seq 1 40); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3080/ 2>/dev/null || true)
+  code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 https://127.0.0.1:3080/ 2>/dev/null || true)
   if [ "$code" = '401' ] || [ "$code" = '200' ]; then
-    echo "==> Up. Open http://localhost:3080 in the Windows browser (WSL port forwarding)."
+    echo "==> Up. Open https://localhost:3080 in the Windows browser (WSL port forwarding)."
     docker compose -f docker-compose.yml ps
     [ "$LOGS" = 1 ] && docker compose -f docker-compose.yml logs -f dsh
     exit 0

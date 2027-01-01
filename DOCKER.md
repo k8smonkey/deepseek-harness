@@ -15,7 +15,7 @@ the container's primary IP at startup and passes it to `dsh web --host`.
 ./build-and-up.sh --logs     # start, then follow logs
 ```
 
-Then open **http://localhost:3080**.
+Then open **https://localhost:3080**.
 
 ### WSL → Windows
 
@@ -24,8 +24,19 @@ The compose mapping is `3080:3080` by default (all host interfaces, not
 host DSH instance still occupies 3080 (e.g. `DSH_HOST_PORT=3081`).
 Docker Desktop for Windows forwards published ports to the Windows host,
 so the same `localhost:3080` URL works in the Windows browser. The server
-advertises `--public-url http://localhost:3080` and trusts `localhost` /
+advertises `--public-url https://localhost:3080` and trusts `localhost` /
 `127.0.0.1` authorities for the browser-trust fence.
+
+## HTTPS (self-signed)
+
+The image serves HTTPS with a self-signed certificate generated at image
+build time (`/etc/dsh-tls/cert.pem` + `key.pem`, SANs `localhost`,
+`127.0.0.1`, `::1`, 10-year validity). Because the cert is baked into the
+image, it is stable across restarts: accept the browser's certificate
+warning once and it will not re-prompt. This also keeps the login page a
+secure context, so Chrome no longer shows the "unsecured HTTP page"
+autofill warning on every start. The cert is local-only — it is not
+trusted by any other system; do not expose this port beyond the host.
 
 ## Shared state (host `~/.dsh`)
 
@@ -44,8 +55,9 @@ advertises `--public-url http://localhost:3080` and trusts `localhost` /
 
 ## Notes
 
-- The healthcheck probes the container's non-loopback interface IP, since
-  DSH binds one concrete address and loopback is not listening.
+- The healthcheck probes the container's non-loopback interface IP over
+  HTTPS (with `NODE_TLS_REJECT_UNAUTHORIZED=0`, probe-only), since DSH
+  binds one concrete address and loopback is not listening.
 - `NARB_NATIVE_CACHE_DIR` points the native-addon loader's cache at
   `/home/dsh/.cache` instead of `os.tmpdir()`: tmpfs `/tmp` breaks the
   loader's hard-link cache step and the container would crash-loop.
